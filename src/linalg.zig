@@ -121,6 +121,18 @@ pub fn matVec(comptime rows: usize, comptime cols: usize, comptime m: *const Mat
     return .{ .exprs = result };
 }
 
+pub fn matMul(comptime rows: usize, comptime inner: usize, comptime cols: usize, comptime a: *const Mat(rows, inner), comptime b: *const Mat(inner, cols)) Mat(rows, cols) {
+    comptime std.debug.assert(inner > 0);
+
+    var result: [rows * cols]ExprTree = undefined;
+    inline for (0..rows) |row| {
+        inline for (0..cols) |col| {
+            result[row * cols + col] = matMulCellFrom(rows, inner, cols, a, b, row, col, 0).*;
+        }
+    }
+    return .{ .exprs = result };
+}
+
 fn dotFrom(comptime len: usize, comptime a: *const Vec(len), comptime b: *const Vec(len), comptime index: usize) *const ExprTree {
     comptime std.debug.assert(index < len);
 
@@ -141,6 +153,20 @@ fn matVecRowFrom(comptime rows: usize, comptime cols: usize, comptime m: *const 
     if (col == cols - 1) return product;
 
     const rest = comptime matVecRowFrom(rows, cols, m, v, row, col + 1);
+    return staticNode(tree.add(product, rest));
+}
+
+fn matMulCellFrom(comptime rows: usize, comptime inner: usize, comptime cols: usize, comptime a: *const Mat(rows, inner), comptime b: *const Mat(inner, cols), comptime row: usize, comptime col: usize, comptime index: usize) *const ExprTree {
+    comptime {
+        std.debug.assert(row < rows);
+        std.debug.assert(col < cols);
+        std.debug.assert(index < inner);
+    }
+
+    const product = comptime staticNode(tree.mul(a.at(row, index), b.at(index, col)));
+    if (index == inner - 1) return product;
+
+    const rest = comptime matMulCellFrom(rows, inner, cols, a, b, row, col, index + 1);
     return staticNode(tree.add(product, rest));
 }
 
@@ -260,4 +286,29 @@ test "matVec" {
     try std.testing.expectEqual(@as(usize, 2), @TypeOf(result).length);
     try std.testing.expectApproxEqAbs(86.0, eval(result.at(0), &params), 1e-12);
     try std.testing.expectApproxEqAbs(95.0, eval(result.at(1), &params), 1e-12);
+}
+
+test "matMul" {
+    const result = matMul(
+        2,
+        3,
+        2,
+        &mat(2, 3, .{
+            tree.x(0),   tree.c(2.0), tree.x(1),
+            tree.c(3.0), tree.x(2),   tree.c(4.0),
+        }),
+        &mat(3, 2, .{
+            tree.c(5.0), tree.x(1),
+            tree.x(0),   tree.c(6.0),
+            tree.c(7.0), tree.x(2),
+        }),
+    );
+    const params = [_]f64{ 2.0, 3.0, 4.0 };
+
+    try std.testing.expectEqual(@as(usize, 2), @TypeOf(result).row_count);
+    try std.testing.expectEqual(@as(usize, 2), @TypeOf(result).col_count);
+    try std.testing.expectApproxEqAbs(35.0, eval(result.at(0, 0), &params), 1e-12);
+    try std.testing.expectApproxEqAbs(30.0, eval(result.at(0, 1), &params), 1e-12);
+    try std.testing.expectApproxEqAbs(51.0, eval(result.at(1, 0), &params), 1e-12);
+    try std.testing.expectApproxEqAbs(49.0, eval(result.at(1, 1), &params), 1e-12);
 }

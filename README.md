@@ -181,6 +181,7 @@ The `ad.linalg` module provides fixed-size vectors and row-major matrices of exp
 - `vecAdd`, `vecSub`, `vecNeg`, and `vecTranspose`.
 - `dot(len, a, b)`.
 - `matVec(rows, cols, matrix, vector)`.
+- `matMul(rows, inner, cols, a, b)`.
 
 Example:
 
